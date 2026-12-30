@@ -159,20 +159,25 @@ class SettingsViewModelTest {
     fun `failed key validation keeps dialog open with inline error`() = settingsTest(
         beforeVm = { secure.saveApiKey("old_key_1111") },
     ) { vm, messages ->
+        val gate = CompletableDeferred<Unit>()
+        harness.api.validateGate = gate
+        harness.api.validateResult = ApiResult.Failure(ApiError.InvalidApiKey)
         advanceUntilIdle()
         assertEquals("••••••••1111", vm.state.value.maskedKey)
-        harness.api.validateResult = ApiResult.Failure(ApiError.InvalidApiKey)
 
         vm.openKeyDialog()
         vm.onKeyInputChange("bad_key")
         vm.submitKey()
-        // The dialog shows progress synchronously and blocks dismissal/edits while validating.
+        advanceUntilIdle()
+        // While the request is in flight the dialog shows progress and blocks dismissal/edits.
         assertTrue(vm.state.value.keyDialog.inProgress)
         vm.dismissKeyDialog()
         vm.onKeyInputChange("ignored")
+        advanceUntilIdle()
         assertTrue(vm.state.value.keyDialog.open)
         assertEquals("bad_key", vm.state.value.keyDialog.input)
 
+        gate.complete(Unit)
         advanceUntilIdle()
 
         assertTrue(vm.state.value.keyDialog.open)

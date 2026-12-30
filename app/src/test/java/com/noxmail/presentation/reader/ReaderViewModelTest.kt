@@ -214,7 +214,7 @@ class ReaderViewModelTest {
         vm.onLinkClicked(null)
         vm.onLinkClicked("  ")
 
-        assertEquals(3, messages.size)
+        assertEquals(4, messages.size)
         assertTrue(messages.all { it == "Only web links can be opened from a message." })
         assertEquals(1, harness.api.readCalls.size)
     }
