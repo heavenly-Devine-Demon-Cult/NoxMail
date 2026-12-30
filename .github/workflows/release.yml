@@ -1,0 +1,143 @@
+name: Release
+
+# Publishing a release is explicit: push a v* tag (for example `git tag v1.0.0 && git push origin v1.0.0`)
+# or start this workflow manually with the name of an existing v* tag.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing v* tag to build and publish (for example v1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Only this job gets write access, and only to publish the GitHub Release for the tag.
+    permissions:
+      contents: write
+
+    steps:
+      - name: Resolve and validate tag
+        id: tag
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          elif [ "$REF_TYPE" = "tag" ]; then
+            TAG="$REF_NAME"
+          else
+            echo "::error::Release must run from a v* tag or with an explicit tag input."
+            exit 1
+          fi
+          case "$TAG" in
+            v*) ;;
+            *) echo "::error::Refusing to release '$TAG': the tag name must start with 'v' (for example v1.0.0)."; exit 1 ;;
+          esac
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Releasing tag: $TAG"
+
+      - name: Check out tagged commit
+        uses: actions/checkout@v5
+        with:
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android platform, build tools and platform tools
+        run: |
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" -path '*/bin/sdkmanager' -type f | head -1)"
+          fi
+          echo "SDKMANAGER=$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Run unit tests
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
+
+      - name: Show unit test failures
+        if: failure()
+        run: |
+          if ls app/build/test-results/testDebugUnitTest/*.xml >/dev/null 2>&1; then
+            grep -R -A8 '<failure' app/build/test-results/testDebugUnitTest/*.xml || true
+          fi
+
+      - name: Run Android lint
+        run: ./gradlew --no-daemon :app:lintDebug
+
+      - name: Build debug APK
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Prepare release assets
+        id: assets
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          APK="NoxMail-${TAG}-debug.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$APK"
+          sha256sum "$APK" > "${APK}.sha256"
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+          echo "sha256_file=${APK}.sha256" >> "$GITHUB_OUTPUT"
+          cat "${APK}.sha256"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          APK: ${{ steps.assets.outputs.apk }}
+          SHA256_FILE: ${{ steps.assets.outputs.sha256_file }}
+        run: |
+          COMMIT="$(git rev-parse HEAD)"
+          {
+            echo "**NoxMail ${TAG}** — debug-signed build compiled by GitHub Actions from the tagged commit."
+            echo
+            echo "> ⚠️ **Debug-signed build.** This APK is signed with the Android debug key, is meant for sideloading and testing, and is not intended for the Play Store."
+            echo
+            echo "### Build details"
+            echo
+            echo "- Tag: \`${TAG}\`"
+            echo "- Commit: \`${COMMIT}\`"
+            echo "- Checks: unit tests, Android lint and \`assembleDebug\` passed on this run"
+            echo "- Download: \`${APK}\` with checksum \`${SHA256_FILE}\`"
+            echo
+            echo "### Getting started"
+            echo
+            echo "1. Install the APK and open NoxMail."
+            echo "2. Get a NoxFake API key at https://noxfake.com/login.php."
+            echo "3. Paste it into onboarding — NoxMail validates it with a single \`stats\` request before saving."
+            echo
+            echo "NoxMail is an unofficial client and is not affiliated with NoxFake."
+          } > release-notes.md
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release for $TAG already exists; updating notes and assets."
+            gh release edit "$TAG" --title "NoxMail ${TAG}" --notes-file release-notes.md --prerelease
+          else
+            gh release create "$TAG" --title "NoxMail ${TAG}" --notes-file release-notes.md --prerelease --verify-tag
+          fi
+          gh release upload "$TAG" "$APK" "$SHA256_FILE" --clobber
+          echo "Published: $(gh release view "$TAG" --json url --jq .url)"

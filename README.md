@@ -157,9 +157,25 @@ Unit tests live under `app/src/test/java/com/noxmail/` and cover:
   auto-refresh gating, reader remote-image opt-in).
 - Navigation route encoding/decoding and bottom-bar visibility.
 
-GitHub Actions (`.github/workflows/android.yml`) runs the unit tests, lint and debug APK build on
-push and pull requests, and uploads the APK as a workflow artifact. It does not create releases or
-publish anywhere.
+GitHub Actions runs two workflows:
+
+- `.github/workflows/android.yml` runs on every push and pull request: unit tests, lint and debug
+  APK build. It uploads the APK as a workflow artifact and never creates releases.
+- `.github/workflows/release.yml` runs only when a `v*` tag is pushed (or when started manually
+  with the name of an existing `v*` tag): it runs the unit tests, lint and debug APK build on the
+  tagged commit, then publishes a GitHub pre-release with `NoxMail-<tag>-debug.apk` and its
+  `.sha256` checksum attached. The pre-release flag reflects that the APK is debug-signed.
+
+To publish a release:
+
+```bash
+git tag -a v1.0.0 -m "NoxMail v1.0.0"
+git push origin v1.0.0
+```
+
+The workflow builds, tests and attaches the APK to the release automatically; no manual APK
+download or upload is needed. Re-running the workflow for an existing tag updates the release
+notes and replaces the attached assets.
 
 ## Credits and licenses
 
