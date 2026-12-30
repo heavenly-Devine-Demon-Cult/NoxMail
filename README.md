@@ -163,8 +163,8 @@ GitHub Actions runs two workflows:
   APK build. It uploads the APK as a workflow artifact and never creates releases.
 - `.github/workflows/release.yml` runs only when a `v*` tag is pushed (or when started manually
   with the name of an existing `v*` tag): it runs the unit tests, lint and debug APK build on the
-  tagged commit, then publishes a GitHub pre-release with `NoxMail-<tag>-debug.apk` and its
-  `.sha256` checksum attached. The pre-release flag reflects that the APK is debug-signed.
+  tagged commit, then publishes a GitHub release (marked latest) with `NoxMail-<tag>-debug.apk`
+  and its `.sha256` checksum attached. The APK is debug-signed; the release notes say so.
 
 To publish a release:
 

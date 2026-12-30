@@ -135,9 +135,9 @@ jobs:
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release for $TAG already exists; updating notes and assets."
-            gh release edit "$TAG" --title "NoxMail ${TAG}" --notes-file release-notes.md --prerelease
+            gh release edit "$TAG" --title "NoxMail ${TAG}" --notes-file release-notes.md --latest
           else
-            gh release create "$TAG" --title "NoxMail ${TAG}" --notes-file release-notes.md --prerelease --verify-tag
+            gh release create "$TAG" --title "NoxMail ${TAG}" --notes-file release-notes.md --latest --verify-tag
           fi
           gh release upload "$TAG" "$APK" "$SHA256_FILE" --clobber
           echo "Published: $(gh release view "$TAG" --json url --jq .url)"
