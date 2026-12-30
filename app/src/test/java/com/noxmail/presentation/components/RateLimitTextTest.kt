@@ -13,7 +13,7 @@ class RateLimitTextTest {
     private val zone = ZoneId.of("UTC")
     private val locale = Locale.US
     private val now: Long = ZonedDateTime.of(2026, 12, 30, 15, 0, 0, 0, zone).toInstant().toEpochMilli()
-    private val resetToday: Long = ZonedDateTime.of(2026, 12, 30, 16, 42, 0, 0, zone).toInstant().toEpochSecond()
+    private val resetToday: Long = ZonedDateTime.of(2026, 12, 30, 16, 42, 0, 0, zone).toInstant().epochSecond
 
     @Test
     fun `unknown budget has no summary`() {

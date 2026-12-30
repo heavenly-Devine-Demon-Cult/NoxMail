@@ -25,7 +25,6 @@ import kotlinx.coroutines.flow.map
 /** In-memory [RateLimitStore] so budget tests can inspect what was persisted. */
 class InMemoryRateLimitStore(initial: RateLimitState = RateLimitState.Unknown) : RateLimitStore {
     var stored: RateLimitState = initial
-        private set
 
     override fun loadRateLimit(): RateLimitState = stored
 

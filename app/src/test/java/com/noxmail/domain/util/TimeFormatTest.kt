@@ -14,7 +14,7 @@ class TimeFormatTest {
     private val now: Long = ZonedDateTime.of(2026, 12, 30, 15, 0, 0, 0, zone).toInstant().toEpochMilli()
 
     private fun epoch(year: Int, month: Int, day: Int, hour: Int, minute: Int = 0): Long =
-        ZonedDateTime.of(year, month, day, hour, minute, 0, 0, zone).toInstant().toEpochSecond()
+        ZonedDateTime.of(year, month, day, hour, minute, 0, 0, zone).toInstant().epochSecond
 
     @Test
     fun `list time shows time today, yesterday, month day and year`() {
